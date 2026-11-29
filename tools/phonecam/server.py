@@ -21,7 +21,7 @@ DATA = os.path.abspath(os.path.join(HERE, "..", "..", "private", "camera"))
 os.makedirs(DATA, exist_ok=True)
 PUBLIC_PORT = int(os.environ.get("CAM_PUBLIC_PORT", 8766))
 LOCAL_PORT = int(os.environ.get("CAM_LOCAL_PORT", 8765))
-PAIR_TTL = 600
+PAIR_TTL = 1800
 SESSION_TTL = 3 * 3600
 MAX_FRAME = 4 * 1024 * 1024
 

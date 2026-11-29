@@ -7,3 +7,4 @@ private/
 *.key
 node_modules/
 __pycache__/
+tools/bin/

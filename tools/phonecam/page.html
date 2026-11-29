@@ -16,6 +16,7 @@ label{font-size:15px}
 <h3><span id="dot"></span>TV camera</h3>
 <video id="v" playsinline muted></video>
 <div><button id="start">Start camera</button><button id="stop" disabled>Stop camera</button></div>
+<div><label>Camera: <select id="cam"><option value="">Default (start first, then pick)</option></select></label></div>
 <label><input type="checkbox" id="sharp"> Sharp mode (bigger frames, for reading small text)</label>
 <div id="st">Not started. Keep this page open and the screen on.</div>
 <canvas id="c" hidden></canvas>
@@ -50,9 +51,12 @@ async function snap(){
 }
 $("start").onclick=async()=>{
   if(!(await pair())&&!paired){say();return}
-  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920}},audio:false}); }
+  const dev=$("cam").value; const vc=dev?{deviceId:{exact:dev},width:{ideal:1920}}:{facingMode:{ideal:"environment"},width:{ideal:1920}};
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:vc,audio:false}); }
   catch(e){lastErr="camera: "+e.name;say();return}
   $("v").srcObject=stream; await $("v").play();
+  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput"),cur=stream.getVideoTracks()[0].getSettings().deviceId,sel=$("cam");
+   sel.innerHTML=ds.map((d,i)=>`<option value="${d.deviceId}">${(d.label||"Camera "+(i+1)).replace(/</g,"")}</option>`).join(""); sel.value=cur;}catch(e){}
   stream.getVideoTracks()[0].onended=()=>{lastErr="camera interrupted";stop(true)};
   try{window._wl=await navigator.wakeLock.request("screen")}catch(e){}
   $("dot").classList.add("on");$("start").disabled=true;$("stop").disabled=false;
@@ -65,6 +69,7 @@ function stop(notify){
   if(notify)fetch("/api/stopped",{method:"POST",headers:H}).catch(()=>{}); say();
 }
 $("stop").onclick=()=>stop(true);
+$("cam").onchange=()=>{ if(stream){stop(false);$("start").click();} };
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&stream){ try{navigator.wakeLock.request("screen").then(w=>window._wl=w)}catch(e){} } say(); });
 say();
 </script></body></html>
