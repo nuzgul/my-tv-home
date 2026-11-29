@@ -1,0 +1,9 @@
+private/
+.env
+*.jpg
+*.jpeg
+*.p12
+*.pem
+*.key
+node_modules/
+__pycache__/

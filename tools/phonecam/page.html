@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>TV camera</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee;padding:12px}
+video{width:100%;max-height:55vh;background:#000;border-radius:8px}
+button{font-size:18px;padding:14px 18px;margin:6px 4px 6px 0;border-radius:10px;border:0}
+#start{background:#2e7d32;color:#fff}#stop{background:#b71c1c;color:#fff}
+#dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#555;margin-right:8px;vertical-align:middle}
+#dot.on{background:#f33;animation:b 1s infinite}@keyframes b{50%{opacity:.3}}
+#st{font-size:15px;line-height:1.5;white-space:pre-line}
+label{font-size:15px}
+</style></head><body>
+<h3><span id="dot"></span>TV camera</h3>
+<video id="v" playsinline muted></video>
+<div><button id="start">Start camera</button><button id="stop" disabled>Stop camera</button></div>
+<label><input type="checkbox" id="sharp"> Sharp mode (bigger frames, for reading small text)</label>
+<div id="st">Not started. Keep this page open and the screen on.</div>
+<canvas id="c" hidden></canvas>
+<script>
+const $=id=>document.getElementById(id);
+let stream=null,timer=null,pollT=null,frameNo=0,epoch=0,inflight=false,lastOk=null,lastErr="",paired=false;
+const H={"X-TVCam":"1"};
+function say(){ $("st").textContent=(stream?"CAMERA ACTIVE":"Camera off")+
+ "\nLast upload: "+(lastOk?Math.round((Date.now()-lastOk)/1000)+"s ago":"none yet")+
+ "\nFrames sent: "+frameNo+(lastErr?"\nProblem: "+lastErr:"")+
+ (document.hidden?"\nPage in background - bring it to the front!":""); }
+async function pair(){
+  const s=location.hash.slice(1); if(!s) return paired;
+  history.replaceState(null,"",location.pathname);   // remove secret from URL
+  const r=await fetch("/api/pair",{method:"POST",headers:H,body:JSON.stringify({secret:s})});
+  if(!r.ok){lastErr="Pairing link invalid/expired. Ask for a new QR.";return false}
+  paired=true;return true;
+}
+async function poll(){ try{const r=await fetch("/api/epoch",{headers:H}); if(r.ok){epoch=(await r.json()).epoch;lastErr=""} else lastErr="session expired - re-pair"}catch(e){lastErr="network"} }
+async function snap(){
+  if(!stream||inflight||document.hidden)return;
+  const v=$("v"); if(!v.videoWidth)return;
+  inflight=true; const ep=epoch;
+  const max=$("sharp").checked?1920:1280, q=$("sharp").checked?.88:.7;
+  const sc=Math.min(1,max/v.videoWidth), c=$("c"); c.width=Math.round(v.videoWidth*sc); c.height=Math.round(v.videoHeight*sc);
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",q));
+  try{
+    const r=await fetch("/api/frame",{method:"POST",body:blob,headers:{...H,"X-Frame-No":++frameNo,"X-Epoch":ep,"X-W":c.width,"X-H":c.height,"X-Captured-Ms":Date.now(),"X-Vis":document.visibilityState}});
+    if(r.ok){const j=await r.json();epoch=Math.max(epoch,j.epoch);lastOk=Date.now();lastErr=""} else lastErr="upload "+r.status;
+  }catch(e){lastErr="network"} inflight=false; say();
+}
+$("start").onclick=async()=>{
+  if(!(await pair())&&!paired){say();return}
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920}},audio:false}); }
+  catch(e){lastErr="camera: "+e.name;say();return}
+  $("v").srcObject=stream; await $("v").play();
+  stream.getVideoTracks()[0].onended=()=>{lastErr="camera interrupted";stop(true)};
+  try{window._wl=await navigator.wakeLock.request("screen")}catch(e){}
+  $("dot").classList.add("on");$("start").disabled=true;$("stop").disabled=false;
+  await poll(); pollT=setInterval(()=>{poll();say()},1000); timer=setInterval(snap,3000); snap();
+};
+function stop(notify){
+  if(stream)stream.getTracks().forEach(t=>t.stop()); stream=null;
+  clearInterval(timer);clearInterval(pollT); try{window._wl&&window._wl.release()}catch(e){}
+  $("dot").classList.remove("on");$("start").disabled=false;$("stop").disabled=true;$("v").srcObject=null;
+  if(notify)fetch("/api/stopped",{method:"POST",headers:H}).catch(()=>{}); say();
+}
+$("stop").onclick=()=>stop(true);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&stream){ try{navigator.wakeLock.request("screen").then(w=>window._wl=w)}catch(e){} } say(); });
+say();
+</script></body></html>
