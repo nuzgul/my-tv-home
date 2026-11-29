@@ -27,4 +27,4 @@ Open it later from the TV's Apps row ("My TV Home").
 ## Not done / limits
 - Not set as default Home; reorder/hide UI, real photo backgrounds (need vetted licenses), smart lights, phone PWA are not built.
 - Prime Video is installed but exposes no launcher intent, so it is hidden.
-- Startup/standby/reboot persistence not tested.
+- Reboot tested: app stays installed, TV boots to stock home (we are not default Home). Standby wake not tested.
