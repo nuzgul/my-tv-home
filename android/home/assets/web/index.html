@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1b2e"><link rel="manifest" href="/manifest.json">
+<title>TV Remote</title>
+<style>
+:root{--bg:#0b1b2e;--card:rgba(255,255,255,.08);--line:rgba(255,255,255,.14);--tx:#f4f7fb;--mut:#9fb0c6;--acc:#7cc4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#23406b,#0b1b2e 60%) fixed;color:var(--tx);font:16px/1.4 system-ui,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 16px 90px}
+h1{font-size:22px;font-weight:300;margin:18px 0 4px}.sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.app{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 6px 8px;text-align:center;font-size:12px;cursor:pointer;transition:transform .1s}
+.app:active{transform:scale(.95)}.app img{width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.04)}
+.app span{display:block;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-bottom:8px}
+.row img{width:64px;aspect-ratio:16/9;object-fit:contain;border-radius:6px}.row b{flex:1;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+button:active{background:rgba(255,255,255,.2)}button.acc{background:var(--acc);color:#06121f;border:0;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:rgba(11,27,46,.92);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:14px 0;color:var(--mut);font-size:13px}nav a.on{color:var(--acc)}
+.bgs{display:grid;grid-template-columns:1fr 1fr;gap:12px}.bgs div{border-radius:14px;overflow:hidden;border:2px solid transparent;position:relative}
+.bgs div.on{border-color:var(--acc)}.bgs img{width:100%;display:block}.bgs span{position:absolute;left:8px;bottom:6px;font-size:12px;text-shadow:0 1px 4px #000}
+.vol{display:flex;gap:12px}.vol button{flex:1;font-size:22px;padding:18px}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+input{font:inherit;font-size:34px;letter-spacing:.3em;text-align:center;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);margin:16px 0}
+.hide{display:none}.big{margin-top:30vh;text-align:center}
+</style></head><body>
+<div id="pair" class="hide big"><h1>Pair with your TV</h1><div class="sub">On the TV: Phone control, then enter the 6-digit code</div>
+<input id="pin" inputmode="numeric" maxlength="6" placeholder="000000"><button class="acc" id="go" style="width:100%">Connect</button><div id="perr" class="sub" style="color:#ff9d9d"></div></div>
+<div id="main" class="hide">
+ <h1>My TV</h1><div class="sub" id="status">Connected</div>
+ <section id="t-apps"><div class="grid" id="appGrid"></div></section>
+ <section id="t-dock" class="hide"><div class="sub">Order of apps on the TV home (max <span id="maxd"></span>)</div><div id="dockList"></div><h1 style="font-size:16px">Add to dock</h1><div id="addList"></div></section>
+ <section id="t-bg" class="hide"><div class="bgs" id="bgs"></div></section>
+ <section id="t-rem" class="hide"><div class="sub">Volume</div><div class="vol"><button data-v="down">&minus;</button><button data-v="mute">Mute</button><button data-v="up">+</button></div>
+  <div style="height:16px"></div><button class="acc" id="homeBtn" style="width:100%">Show my TV Home screen</button>
+  <p class="sub">Power, arrows and OK: use the Google TV phone app. This page controls the home screen when the TV is on.</p>
+  <button id="unpair" style="margin-top:10px">Forget this phone</button></section>
+ <nav><a data-t="apps" class="on">Apps</a><a data-t="dock">Dock</a><a data-t="bg">Look</a><a data-t="rem">Remote</a></nav>
+</div><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);let S=null,T=localStorage.getItem('tvtok');
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,1400)};
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'X-Token':T||'','Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+ if(r.status==401){showPair();throw 0}if(!r.ok){const e=await r.json().catch(()=>({}));toast(e.error||'Error');throw 0}return r.json()}
+function showPair(){T=null;localStorage.removeItem('tvtok');$('#main').classList.add('hide');$('#pair').classList.remove('hide')}
+$('#go').onclick=async()=>{const r=await fetch('/api/pair',{method:'POST',body:JSON.stringify({pin:$('#pin').value})});
+ const j=await r.json();if(j.token){T=j.token;localStorage.setItem('tvtok',T);$('#pair').classList.add('hide');load()}else $('#perr').textContent=j.error||'Failed'};
+const label=p=>(S.apps.find(a=>a.pkg==p)||{label:p}).label;
+function render(){
+ $('#maxd').textContent=S.maxDock;
+ $('#appGrid').innerHTML=S.apps.map(a=>`<div class="app" data-p="${a.pkg}"><img src="/icon/${a.pkg}"><span>${a.label}</span></div>`).join('');
+ $('#dockList').innerHTML=S.dock.map((p,i)=>`<div class="row"><img src="/icon/${p}"><b>${label(p)}</b><button data-u="${i}">&uarr;</button><button data-d="${i}">&darr;</button><button data-x="${i}">&times;</button></div>`).join('');
+ $('#addList').innerHTML=S.apps.filter(a=>!S.dock.includes(a.pkg)).map(a=>`<div class="row"><img src="/icon/${a.pkg}"><b>${a.label}</b><button data-a="${a.pkg}">Add</button></div>`).join('');
+ $('#bgs').innerHTML=S.bgNames.map((n,i)=>`<div data-b="${i}" class="${i==S.bg?'on':''}"><img src="/bg/${i}.jpg"><span>${n}</span></div>`).join('')}
+async function load(){try{S=await api('/api/state');$('#main').classList.remove('hide');render()}catch(e){}}
+async function saveDock(){await api('/api/dock',{dock:S.dock});toast('Dock updated');render()}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-p],[data-u],[data-d],[data-x],[data-a],[data-b],[data-v],nav a,#homeBtn,#unpair');if(!t)return;
+ try{
+ if(t.dataset.p){await api('/api/launch',{pkg:t.dataset.p});toast('Opening '+label(t.dataset.p));navigator.vibrate&&navigator.vibrate(15)}
+ else if(t.dataset.u){const i=+t.dataset.u;if(i>0){[S.dock[i-1],S.dock[i]]=[S.dock[i],S.dock[i-1]];saveDock()}}
+ else if(t.dataset.d){const i=+t.dataset.d;if(i<S.dock.length-1){[S.dock[i+1],S.dock[i]]=[S.dock[i],S.dock[i+1]];saveDock()}}
+ else if(t.dataset.x){S.dock.splice(+t.dataset.x,1);saveDock()}
+ else if(t.dataset.a){if(S.dock.length>=S.maxDock)toast('Dock is full');else{S.dock.push(t.dataset.a);saveDock()}}
+ else if(t.dataset.b){await api('/api/bg',{i:+t.dataset.b});S.bg=+t.dataset.b;render();toast('Background set')}
+ else if(t.dataset.v){const j=await api('/api/volume',{dir:t.dataset.v});toast('Volume '+j.volume)}
+ else if(t.id=='homeBtn'){await api('/api/home',{});toast('Home screen')}
+ else if(t.id=='unpair'){showPair()}
+ else if(t.dataset.t){document.querySelectorAll('section').forEach(s=>s.classList.add('hide'));$('#t-'+t.dataset.t).classList.remove('hide');document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a==t))}
+ }catch(x){}});
+T?load():showPair();
+</script></body></html>
