@@ -95,7 +95,7 @@ class Public(Base):
     def do_GET(self):
         p = urlparse(self.path).path
         if p == "/":
-            self.send(200, PAGE, "text/html; charset=utf-8",
+            self.send(200, open(os.path.join(HERE, "page.html"), "rb").read(), "text/html; charset=utf-8",
                       [("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'")])
         elif p == "/api/epoch":
             if not session_ok(self):

@@ -8,3 +8,4 @@ private/
 node_modules/
 __pycache__/
 tools/bin/
+tools/android-sdk/

@@ -45,9 +45,11 @@ async function snap(){
   c.getContext("2d").drawImage(v,0,0,c.width,c.height);
   const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",q));
   try{
-    const r=await fetch("/api/frame",{method:"POST",body:blob,headers:{...H,"X-Frame-No":++frameNo,"X-Epoch":ep,"X-W":c.width,"X-H":c.height,"X-Captured-Ms":Date.now(),"X-Vis":document.visibilityState}});
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),8000);
+    const r=await fetch("/api/frame",{signal:ac.signal,method:"POST",body:blob,headers:{...H,"X-Frame-No":++frameNo,"X-Epoch":ep,"X-W":c.width,"X-H":c.height,"X-Captured-Ms":Date.now(),"X-Vis":document.visibilityState}});
     if(r.ok){const j=await r.json();epoch=Math.max(epoch,j.epoch);lastOk=Date.now();lastErr=""} else lastErr="upload "+r.status;
-  }catch(e){lastErr="network"} inflight=false; say();
+    clearTimeout(to);
+  }catch(e){lastErr="upload timeout/network"} finally{inflight=false} say();
 }
 $("start").onclick=async()=>{
   if(!(await pair())&&!paired){say();return}
